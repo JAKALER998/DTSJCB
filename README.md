@@ -1,6 +1,15 @@
 # DTSJCB
 https://dtsconnex.com/dts-bundle#bookademo
 
+## Tokenized KYC checkpoint schemas
+
+The templates in `schemas/` store an `email_hash` and an external
+`credential_reference`; they intentionally do not store raw email addresses,
+passwords, payment data, or identity documents.
+
+- `schemas/kyc_checkpoint_bigquery.json` — BigQuery table schema
+- `schemas/kyc_checkpoint_spanner.sql` — Cloud Spanner DDL
+
 ## Local PySpark export
 
 `pyspark_zone_registry.py` reads the ZIP registry and writes Spark JSON output.

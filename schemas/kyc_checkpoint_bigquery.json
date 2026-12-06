@@ -1,0 +1,48 @@
+[
+  {
+    "name": "checkpoint_id",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Application-generated checkpoint identifier."
+  },
+  {
+    "name": "email_hash",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "One-way, normalized email token; never store the raw email here."
+  },
+  {
+    "name": "credential_reference",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Reference to an external secret-manager record; never a password."
+  },
+  {
+    "name": "kyc_status",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Application status such as pending, verified, rejected, or expired."
+  },
+  {
+    "name": "anti_theft_status",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Application status for anti-theft review."
+  },
+  {
+    "name": "provider",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Identity-verification provider name, if applicable."
+  },
+  {
+    "name": "created_at",
+    "type": "TIMESTAMP",
+    "mode": "REQUIRED"
+  },
+  {
+    "name": "updated_at",
+    "type": "TIMESTAMP",
+    "mode": "REQUIRED"
+  }
+]
