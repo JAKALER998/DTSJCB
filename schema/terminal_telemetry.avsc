@@ -1,0 +1,31 @@
+{
+  "type": "record",
+  "name": "TerminalTelemetryEvent",
+  "namespace": "com.telemetry.lakehouse",
+  "fields": [
+    { "name": "event_id", "type": "string" },
+    { "name": "terminal_id", "type": "string" },
+    { "name": "terminal_vendor", "type": "string", "default": "HYOSUNG" },
+    { "name": "network_rail", "type": ["null", "string"], "default": null },
+    {
+      "name": "timestamp_utc",
+      "type": { "type": "long", "logicalType": "timestamp-millis" }
+    },
+    {
+      "name": "location_geojson",
+      "type": {
+        "type": "record",
+        "name": "GeoJsonPoint",
+        "fields": [
+          { "name": "type", "type": "string", "default": "Point" },
+          {
+            "name": "coordinates",
+            "type": { "type": "array", "items": "double" }
+          }
+        ]
+      }
+    },
+    { "name": "satellite_override_active", "type": "boolean", "default": false },
+    { "name": "payload_sha256_hash", "type": "string" }
+  ]
+}
