@@ -9,6 +9,7 @@ passwords, payment data, or identity documents.
 
 - `schemas/kyc_checkpoint_bigquery.json` — BigQuery table schema
 - `schemas/kyc_checkpoint_spanner.sql` — Cloud Spanner DDL
+- `docs/deployment-checklist.md` — review-only deployment checklist
 
 ## Local PySpark export
 
