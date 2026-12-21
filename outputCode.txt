@@ -1,0 +1,165 @@
+using namespace System
+using namespace System.IO
+using namespace System.IO.Compression
+using namespace System.Collections.Generic
+using namespace System.Data
+using namespace System.Data.Common
+
+class TelemetryPayload {
+    [string]$ArchiveRef
+    [string]$Category
+    [decimal]$EvaluationPoints
+    [decimal]$ExpectedThreshold
+    [byte[]]$ImageBytes
+
+    TelemetryPayload(
+        [string]$archiveRef,
+        [string]$category,
+        [decimal]$evaluationPoints,
+        [decimal]$expectedThreshold,
+        [byte[]]$imageBytes
+    ) {
+        $this.ArchiveRef = $archiveRef
+        $this.Category = $category
+        $this.EvaluationPoints = $evaluationPoints
+        $this.ExpectedThreshold = $expectedThreshold
+        $this.ImageBytes = $imageBytes
+    }
+
+    [string] archiveRef() { return $this.ArchiveRef }
+    [string] category() { return $this.Category }
+    [decimal] evaluationPoints() { return $this.EvaluationPoints }
+    [decimal] expectedThreshold() { return $this.ExpectedThreshold }
+    [byte[]] imageBytes() { return $this.ImageBytes }
+}
+
+class FirebirdArchiveDispatcher {
+
+    # Equivalent connection configuration for Firebird ADO.NET provider on cross-platform pwsh
+    static [string]$DbUser = "SYSDBA"
+    static [string]$DbPass = "masterkey"
+    static [string]$ConnectionString = "User=$([FirebirdArchiveDispatcher]::DbUser);Password=$([FirebirdArchiveDispatcher]::DbPass);Database=/var/lib/firebird/data/telemetry.fdb;DataSource=localhost;Port=3050;Charset=UTF8;"
+
+    <#*
+     * Validates the OpenDocument Base (.odb) container entries.
+     #>
+    static [bool] validateOdbArchive([byte[]]$odbData) {
+        $requiredEntries = [HashSet[string]]::new([string[]]@(
+            "mimetype",
+            "settings.xml",
+            "content.xml",
+            "META-INF/manifest.xml"
+        ), [StringComparer]::Ordinal)
+        $foundEntries = [HashSet[string]]::new([StringComparer]::Ordinal)
+
+        $ms = [MemoryStream]::new($odbData)
+        try {
+            $archive = [ZipArchive]::new($ms, [ZipArchiveMode]::Read)
+            try {
+                foreach ($entry in $archive.Entries) {
+                    [void]$foundEntries.Add($entry.FullName)
+                }
+            }
+            finally {
+                $archive.Dispose()
+            }
+        }
+        finally {
+            $ms.Dispose()
+        }
+
+        return $foundEntries.IsSupersetOf($requiredEntries)
+    }
+
+    <#*
+     * Persists validated image and point metrics into Firebird-SQL.
+     #>
+    static [void] persistRecord([TelemetryPayload]$payload) {
+        if ($payload.evaluationPoints().CompareTo($payload.expectedThreshold()) -lt 0) {
+            throw [ArgumentException]::new("Validation failed: Evaluation points must be >= expected threshold.")
+        }
+
+        $sql = @"
+            INSERT INTO IMAGE_TELEMETRY_LEDGER (
+                IMAGE_ARCHIVE_REF,
+                ASSET_CATEGORY,
+                EVALUATION_POINTS,
+                EXPECTED_THRESHOLD,
+                IMAGE_BLOB
+            ) VALUES (@p1, @p2, @p3, @p4, @p5)
+"@
+
+        $fbFactoryType = [Type]::GetType("FirebirdSql.Data.FirebirdClient.FirebirdClientFactory, FirebirdSql.Data.FirebirdClient")
+        $conn = $null
+        if ($null -ne $fbFactoryType) {
+            $factory = [DbProviderFactories]::GetFactory("FirebirdSql.Data.FirebirdClient")
+            $conn = $factory.CreateConnection()
+        }
+        else {
+            $connType = [Type]::GetType("FirebirdSql.Data.FirebirdClient.FbConnection, FirebirdSql.Data.FirebirdClient")
+            if ($null -ne $connType) {
+                $conn = [Activator]::CreateInstance($connType)
+            }
+            else {
+                throw [InvalidOperationException]::new("Firebird ADO.NET provider assembly (FirebirdSql.Data.FirebirdClient.dll) is not loaded.")
+            }
+        }
+
+        $conn.ConnectionString = [FirebirdArchiveDispatcher]::ConnectionString
+        $conn.Open()
+        try {
+            $pstmt = $conn.CreateCommand()
+            try {
+                $pstmt.CommandText = $sql
+
+                $param1 = $pstmt.CreateParameter()
+                $param1.ParameterName = "@p1"
+                $param1.Value = $payload.archiveRef()
+                [void]$pstmt.Parameters.Add($param1)
+
+                $param2 = $pstmt.CreateParameter()
+                $param2.ParameterName = "@p2"
+                $param2.Value = $payload.category()
+                [void]$pstmt.Parameters.Add($param2)
+
+                $param3 = $pstmt.CreateParameter()
+                $param3.ParameterName = "@p3"
+                $param3.Value = $payload.evaluationPoints()
+                [void]$pstmt.Parameters.Add($param3)
+
+                $param4 = $pstmt.CreateParameter()
+                $param4.ParameterName = "@p4"
+                $param4.Value = $payload.expectedThreshold()
+                [void]$pstmt.Parameters.Add($param4)
+
+                $param5 = $pstmt.CreateParameter()
+                $param5.ParameterName = "@p5"
+                $param5.Value = $payload.imageBytes()
+                [void]$pstmt.Parameters.Add($param5)
+
+                $rows = $pstmt.ExecuteNonQuery()
+                [Console]::WriteLine("✅ Inserted " + $rows + " verified record(s) into Firebird.")
+            }
+            finally {
+                $pstmt.Dispose()
+            }
+        }
+        finally {
+            $conn.Dispose()
+        }
+    }
+
+    static [void] main([string[]]$args) {
+        $imageBytes = [File]::ReadAllBytes([Path]::Combine([Environment]::CurrentDirectory, "polaroid_pool_scene.png"))
+        
+        $record = [TelemetryPayload]::new(
+            "ODB-PKG-2026-001",
+            "POLAROID_INDOOR_POOL_SCENE",
+            [decimal]::Parse("145.5000", [System.Globalization.CultureInfo]::InvariantCulture),
+            [decimal]::Parse("100.0000", [System.Globalization.CultureInfo]::InvariantCulture),
+            $imageBytes
+        )
+
+        [FirebirdArchiveDispatcher]::persistRecord($record)
+    }
+}
